@@ -1,0 +1,152 @@
+#This C program is a lightweight ML-to-C transpiler and executor. It reads an .ml source file, translates it into equivalent C11 code, 
+#compiles it using GCC, executes the result, and removes temporary files afterward — providing a clean end-to-end translation workflow.
+
+#include <stdio.h> // used this for standard input/output functions 
+#include <string.h>  // used this for  string handling functions	
+#include <ctype.h>  // To handle characters
+#include <stdlib.h> // used this for remove() and system()
+
+#define BUFFER_SIZE 256 
+// defined this for the maximum line length.
+#define TEMFILE_PREFIX "ml-" 
+// defined this as a starting prefix for temporary files.
+
+// Created a function to print usage message
+void How_to_use(const char *progrm_name) {
+    fprintf(stderr, "Usage: %s <input.ml> <output.c>\n", progrm_name);
+}
+
+// created a function to transpile the ml file to C11 code 
+int change_to_c(FILE *ml_file, const char *c_filename) { 
+    // ml_file: Its a Pointer to the ml file.
+    FILE *c_file = fopen(c_filename, "w"); 
+    // c_filename: The name of the output C file.	 
+    if (c_file == NULL) {
+        fprintf(stderr, "!Error: Cant create the C file\n");
+        return -1;
+    }
+
+    //  Writing the basic preprocessor and the main fn for our C program
+    fprintf(c_file, "#include <stdio.h>\n\n\n"); 
+    fprintf(c_file, "int main(int argc, char *argv[]) {\n");
+
+    char line[BUFFER_SIZE];
+    int line_num = 0;
+
+    while (fgets(line, sizeof(line), ml_file)) { 
+        // used while loop and it will reads each line of the ml file 
+        line_num++; // this line increment the line_num
+
+        // this block of code skips the empty lines and comments
+        if (line[0] == '#' || isspace(line[0])) {
+            continue; 
+        // skips the line and move on to the next line if it has space or #
+        }
+
+        // this if, elif statements check the syntax of our code
+        if (strstr(line, "<-")) { // Check for assignment operation
+            char varbl_name[BUFFER_SIZE];
+            char exprsn[BUFFER_SIZE];
+            sscanf(line, "%s <- %[^\n]", varbl_name, exprsn);
+
+            // Check if the expression is a num with a decimal point
+            if (strchr(exprsn, '.')) { // strchr: finds the first chr. 
+                fprintf(c_file, "    %s = %s;\n", varbl_name, exprsn);
+            } else {
+                fprintf(c_file, "    %s = %s;\n", varbl_name, exprsn);
+            }
+        } else if (strstr(line, "print")) {
+            //  To check Print statement
+            char exprsn[BUFFER_SIZE];
+            sscanf(line, "print %[^\n]", exprsn);
+            if (strchr(exprsn, '.')) {
+                fprintf(c_file, "    printf(\"%%.6f\\n\", %s);\n", exprsn);
+            } else {
+                fprintf(c_file, "    printf(\"%%d\\n\", %s);\n", exprsn);
+            }
+        } else if (strstr(line, "return")) {
+            // To check Return statement
+            char exprsn[BUFFER_SIZE];
+            sscanf(line, "return %[^\n]", exprsn);
+            if (strchr(exprsn, '.')) {
+                fprintf(c_file, "    return %s;\n", exprsn);
+            } else {
+                fprintf(c_file, "    return %s;\n", exprsn);
+            }
+        } else if (strchr(line, '(') && strchr(line, ')')) {
+            // For Function call
+            char function_name[BUFFER_SIZE];
+            char args[BUFFER_SIZE];
+            sscanf(line, "%s(%[^\n])", function_name, args);
+            fprintf(c_file, "    %s(%s);\n", function_name, args);
+        } else {
+                 // this print statement prints if the syntax is wrong
+            fprintf(stderr, "!Error: Syntax is wrong in line %d\n", line_num);
+        }
+    }
+
+    // End of the C program
+    fprintf(c_file, "    return 0;\n");
+    fprintf(c_file, "}\n");
+
+    fclose(c_file);
+    return 0; // Return 0 for success
+}
+
+int main(int argc, char *argv[]) { 
+    if (argc == 3) {
+         // Move onto the next statement
+    } else {
+    How_to_use(argv[0]);
+    return 1;
+    }
+
+    // this block of code will open the file 
+    FILE *ml_file = fopen(argv[1], "r");
+    if (!ml_file) {
+        fprintf(stderr, "!Error: Cannot open input file %s\n", argv[1]);
+        return 1;
+    }
+
+    // Gives a unique C filename and executable name
+    char c_filename[BUFFER_SIZE];
+    snprintf(c_filename, sizeof(c_filename), "%s%d.c", TEMFILE_PREFIX, getpid());  
+
+    char exec_filename[BUFFER_SIZE];  // exec_filename: name of the executable file
+    snprintf(exec_filename, sizeof(exec_filename), "%s%d", TEMFILE_PREFIX, getpid());
+
+    if (change_to_c(ml_file, c_filename) != 0) {
+        fclose(ml_file);
+        return 1;
+    }
+    fclose(ml_file);
+
+    // Compile the C file
+    char compiler[BUFFER_SIZE];
+    // a compiler string to compile the C file into an executable using gcc.
+
+    snprintf(compiler, sizeof(compiler), "gcc -o %s %s", exec_filename, c_filename); 
+    int compile_code= system(compiler);
+
+    if (compile_code!= 0) {
+        fprintf(stderr, "!Error: Compilation failed\n"); 
+        // Prints an error message if the compilation failed.	 
+        remove(c_filename); // compilation failed so, removing the C file
+        return 1; // returns 1 because it went wrong
+    }
+
+    // Execute the compiled program
+    snprintf(compiler, sizeof(compiler), "./%s", exec_filename);	
+    int exec_code = system(compiler);
+
+    // used to remove the created temp files
+    remove(c_filename);  // Remove C file
+    remove(exec_filename); // Remove executable file
+
+    // this return statement will return whether the code is success or failed
+    if (exec_code == 0) {
+        return 0; // Returns 0 if the execution was successful, otherwise returns 1.
+    } else {
+        return 1;
+    }
+}
